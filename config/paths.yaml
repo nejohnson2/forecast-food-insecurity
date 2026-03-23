@@ -1,0 +1,28 @@
+# Path configuration — all relative to project root
+
+data:
+  raw: data/raw
+  processed: data/processed
+  features: data/features
+  panels: data/panels
+  dev: data/dev
+
+raw_subdirs:
+  ipc: data/raw/ipc
+  fao: data/raw/fao
+  worldbank: data/raw/worldbank
+  acled: data/raw/acled
+  nasa_power: data/raw/nasa_power
+  ndvi: data/raw/ndvi
+  imf: data/raw/imf
+  commodities: data/raw/commodities
+
+outputs:
+  models: outputs/models
+  predictions: outputs/predictions
+  scenarios: outputs/scenarios
+  validation: outputs/validation
+  figures: outputs/figures
+  logs: outputs/logs
+
+experiments_log: outputs/experiments.csv

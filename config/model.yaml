@@ -1,0 +1,54 @@
+# Model configuration
+
+model:
+  type: xgboost
+  params:
+    objective: reg:squarederror
+    n_estimators: 1000
+    max_depth: 6
+    learning_rate: 0.05
+    subsample: 0.8
+    colsample_bytree: 0.8
+    min_child_weight: 5
+    reg_alpha: 0.1
+    reg_lambda: 1.0
+    early_stopping_rounds: 50
+    seed: 42
+  dev_params:
+    n_estimators: 100
+    early_stopping_rounds: 10
+
+target:
+  primary: ipc_phase3plus_share
+  validation:
+    - pou_pct
+    - poverty_headcount
+
+forecast:
+  horizon_months: 6
+
+temporal_cv:
+  min_train_months: 36
+  step_months: 3
+  n_forecast_months: 6
+
+seeds:
+  master: 42
+  xgboost: 42
+  optuna: 43
+  scenario_sampling: 44
+  bootstrap: 45
+
+scenarios:
+  shap:
+    n_top_features: 15
+  srp:
+    n_scenarios: 1000
+    dev_n_scenarios: 100
+    exceedance_thresholds: [0.05, 0.10, 0.15, 0.20, 0.30]
+
+# Data range
+date_range:
+  start: "2010-01"
+  end: "2025-12"
+  dev_start: "2022-01"

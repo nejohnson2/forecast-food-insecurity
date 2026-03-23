@@ -1,0 +1,107 @@
+# Feed the Future target countries (20)
+# Centroids are approximate country centroids for NASA POWER queries
+# climate_points: multiple query points for large/diverse countries
+
+countries:
+  - iso3: BGD
+    name: Bangladesh
+    centroid: [23.685, 90.356]
+
+  - iso3: COD
+    name: Democratic Republic of the Congo
+    centroid: [-4.038, 21.759]
+    climate_points:
+      - [-4.3, 15.3]   # Kinshasa region
+      - [0.5, 25.2]    # Eastern DRC
+      - [-5.0, 29.0]   # Katanga
+
+  - iso3: ETH
+    name: Ethiopia
+    centroid: [9.145, 40.490]
+    climate_points:
+      - [9.0, 38.7]    # Central highlands
+      - [7.0, 42.0]    # Somali region
+      - [12.0, 39.5]   # Tigray/Amhara
+
+  - iso3: GHA
+    name: Ghana
+    centroid: [7.946, -1.023]
+
+  - iso3: GTM
+    name: Guatemala
+    centroid: [15.784, -90.231]
+
+  - iso3: HND
+    name: Honduras
+    centroid: [15.200, -86.242]
+
+  - iso3: KEN
+    name: Kenya
+    centroid: [-0.024, 37.906]
+    climate_points:
+      - [-1.3, 36.8]   # Central/Nairobi
+      - [0.5, 37.5]    # Northern
+      - [-3.0, 40.0]   # Coastal
+
+  - iso3: LBR
+    name: Liberia
+    centroid: [6.428, -9.429]
+
+  - iso3: MDG
+    name: Madagascar
+    centroid: [-18.767, 46.869]
+
+  - iso3: MWI
+    name: Malawi
+    centroid: [-13.254, 34.302]
+
+  - iso3: MLI
+    name: Mali
+    centroid: [17.571, -4.000]
+    climate_points:
+      - [12.6, -8.0]   # Southern (agricultural)
+      - [14.5, -5.0]   # Central
+      - [17.0, -1.0]   # Northern (Sahel)
+
+  - iso3: MOZ
+    name: Mozambique
+    centroid: [-18.665, 35.530]
+
+  - iso3: NPL
+    name: Nepal
+    centroid: [28.394, 84.124]
+
+  - iso3: NER
+    name: Niger
+    centroid: [17.608, 8.082]
+
+  - iso3: NGA
+    name: Nigeria
+    centroid: [9.082, 8.675]
+    climate_points:
+      - [9.1, 7.5]     # Central
+      - [12.0, 8.5]    # Northern
+      - [6.5, 3.4]     # Lagos/South
+
+  - iso3: RWA
+    name: Rwanda
+    centroid: [-1.940, 29.874]
+
+  - iso3: SEN
+    name: Senegal
+    centroid: [14.497, -14.452]
+
+  - iso3: TZA
+    name: Tanzania
+    centroid: [-6.369, 34.889]
+
+  - iso3: UGA
+    name: Uganda
+    centroid: [1.374, 32.290]
+
+  - iso3: ZMB
+    name: Zambia
+    centroid: [-13.134, 27.849]
+
+# Dev mode subset
+dev_countries: [ETH, KEN, NGA]

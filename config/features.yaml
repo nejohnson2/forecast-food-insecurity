@@ -1,0 +1,194 @@
+# Feature configuration for food insecurity forecasting model
+
+# World Bank Development Indicators (via wbgapi)
+worldbank_indicators:
+  # Economic
+  - code: NY.GDP.MKTP.KD.ZG
+    name: gdp_growth
+    frequency: annual
+    group: macro
+
+  - code: FP.CPI.TOTL.ZG
+    name: inflation_cpi
+    frequency: annual
+    group: macro
+
+  - code: PA.NUS.FCRF
+    name: exchange_rate
+    frequency: annual
+    group: macro
+
+  - code: NE.TRD.GNFS.ZS
+    name: trade_pct_gdp
+    frequency: annual
+    group: macro
+
+  # Demographic
+  - code: SP.POP.TOTL
+    name: population
+    frequency: annual
+    group: demographic
+
+  - code: SP.URB.TOTL.IN.ZS
+    name: urban_pct
+    frequency: annual
+    group: demographic
+
+  # Governance (World Governance Indicators)
+  - code: PV.EST
+    name: political_stability
+    frequency: annual
+    group: governance
+
+  - code: CC.EST
+    name: corruption_control
+    frequency: annual
+    group: governance
+
+  # Health & Nutrition
+  - code: SH.STA.STNT.ZS
+    name: stunting_pct
+    frequency: annual
+    group: health
+
+  - code: SH.STA.WAST.ZS
+    name: wasting_pct
+    frequency: annual
+    group: health
+
+  - code: SH.H2O.SMDW.ZS
+    name: water_access_pct
+    frequency: annual
+    group: health
+
+  # Poverty
+  - code: SI.POV.DDAY
+    name: poverty_headcount
+    frequency: annual
+    group: poverty
+
+# NASA POWER climate parameters
+nasa_power_params:
+  - code: T2M
+    name: temp_mean
+    group: climate
+
+  - code: T2M_MAX
+    name: temp_max
+    group: climate
+
+  - code: PRECTOTCORR
+    name: precipitation
+    group: climate
+
+  - code: GWETROOT
+    name: soil_moisture
+    group: climate
+
+  - code: ALLSKY_SFC_SW_DWN
+    name: solar_radiation
+    group: climate
+
+# FAO indicators
+fao_indicators:
+  - domain: FS
+    code: "21010"
+    name: pou_pct
+    frequency: annual
+    group: food_security
+    role: validation  # Not used as feature, only for validation
+
+  - domain: CP
+    code: food_cpi
+    name: food_price_index
+    frequency: monthly
+    group: prices
+
+# ACLED conflict aggregations (computed from event-level data)
+acled_features:
+  - name: conflict_events
+    aggregation: count
+    group: conflict
+
+  - name: conflict_fatalities
+    aggregation: sum_fatalities
+    group: conflict
+
+  - name: battles
+    aggregation: count_type_battles
+    group: conflict
+
+  - name: violence_against_civilians
+    aggregation: count_type_vac
+    group: conflict
+
+# World Bank commodity prices (global, not country-specific)
+commodity_features:
+  - name: crude_oil_price
+    group: prices
+
+  - name: food_price_index_global
+    group: prices
+
+  - name: grains_price_index
+    group: prices
+
+  - name: fertilizer_price_index
+    group: prices
+
+# NDVI
+ndvi_features:
+  - name: ndvi_mean
+    group: agro_climate
+
+  - name: ndvi_anomaly
+    group: agro_climate
+
+# Feature engineering settings
+lag_config:
+  default_lags: [1, 3, 6, 12]
+  rolling_windows: [3, 6, 12]
+  rolling_stats: [mean, std]
+
+# Feature groups (for scenario analysis and ablation)
+feature_groups:
+  prices:
+    - food_price_index
+    - crude_oil_price
+    - food_price_index_global
+    - grains_price_index
+    - fertilizer_price_index
+    - inflation_cpi
+    - exchange_rate
+  climate:
+    - temp_mean
+    - temp_max
+    - precipitation
+    - soil_moisture
+    - solar_radiation
+    - temp_anomaly
+    - precip_anomaly
+    - soil_moisture_anomaly
+  agro_climate:
+    - ndvi_mean
+    - ndvi_anomaly
+  conflict:
+    - conflict_events
+    - conflict_fatalities
+    - battles
+    - violence_against_civilians
+  macro:
+    - gdp_growth
+    - trade_pct_gdp
+  governance:
+    - political_stability
+    - corruption_control
+  health:
+    - stunting_pct
+    - wasting_pct
+    - water_access_pct
+  demographic:
+    - population
+    - urban_pct
+  historical:
+    - ipc_phase3plus_share

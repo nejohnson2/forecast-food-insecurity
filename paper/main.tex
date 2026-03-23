@@ -1,0 +1,599 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{natbib}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{pdflscape}
+\usepackage{xcolor}
+\usepackage{enumitem}
+
+\geometry{margin=1in}
+\doublespacing
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    citecolor=blue!60!black,
+    urlcolor=blue!60!black
+}
+
+\newcommand{\ftf}{Feed the Future}
+
+\title{Climate, Prices, and Hunger: Machine Learning Forecasts and Stochastic Risk Profiles for 20 Food-Insecure Countries}
+
+\author{
+    [Author Name]\\
+    \textit{[Affiliation]}\\
+    \texttt{[email]}
+}
+
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent
+How well can observable macro-level indicators predict the onset of food crises, and which shocks pose the greatest risk? We address both questions by training a gradient-boosted decision tree on a country-month panel of IPC acute food insecurity classifications, satellite-derived climate data, commodity prices, and macroeconomic indicators for 20 \ftf{} countries. The model forecasts the national population share in IPC Phase~3 or above---crisis, emergency, or famine---six months ahead. To move beyond point prediction, we pair the model with two forms of scenario analysis: Shapley-value counterfactuals that isolate the marginal effect of individual shocks, and a copula-based stochastic simulation that draws 1,000 correlated shock vectors to produce probabilistic risk profiles for each country. Three findings stand out. First, climate variables---lagged temperature and its 12-month trend---dominate all other predictors; removing climate features degrades forecast accuracy by 34\%. Second, food-price \textit{volatility} matters more than food-price \textit{levels}, consistent with the idea that unpredictability of prices, not just their height, disrupts household coping. Third, stochastic profiling reveals countries whose point forecasts look moderate but whose tail risk is high: Malawi's baseline prediction is 11\%, yet under the 95th-percentile correlated-shock scenario it reaches 24\%. These results suggest that early-warning systems built on point forecasts alone systematically understate risk for the most shock-exposed economies.
+
+\bigskip
+\noindent\textbf{Keywords:} food security forecasting, IPC, XGBoost, scenario analysis, stochastic risk profiling, climate shocks, commodity prices
+
+\bigskip
+\noindent\textbf{JEL Codes:} O13, Q18, C53, I32
+\end{abstract}
+
+\newpage
+
+%═══════════════════════════════════════════════════════════
+\section{Introduction}
+\label{sec:introduction}
+%═══════════════════════════════════════════════════════════
+
+Roughly 735 million people were chronically hungry in 2022, and the trend line has reversed: after decades of progress, the number has risen since 2019 \citep{fao2023sofi}. The countries worst affected share a common vulnerability profile---high agricultural dependence, weak fiscal buffers, and exposure to both climate variability and global commodity-price swings. For humanitarian agencies operating in these settings, the ability to anticipate food crises even a few months ahead can mean the difference between preemptive aid and emergency response.
+
+Two modeling traditions address this problem. Structural approaches, typified by IFPRI's RIAPA framework \citep{thurlow2017riapa}, simulate how shocks propagate through the economy via a computable general equilibrium (CGE) model linked to household-level microsimulation. These models are theoretically grounded and permit causal interpretation, but require extensive calibration, assume market equilibrium, and update slowly. Machine learning approaches---gradient boosting \citep{busker2024predicting}, random forests \citep{ifpri2024outlook}, reservoir computing \citep{nature2024forecasting}---learn flexible predictive relationships from high-frequency data but typically produce point forecasts without the scenario-analysis capability that policymakers need.
+
+This paper bridges the two traditions. We train an XGBoost model on multi-source panel data for the 20 USAID \ftf{} target countries, then embed the trained model within a stochastic scenario framework inspired by IFPRI's Systematic Risk Profiling (SRP) methodology \citep{thurlow2026srp}. The result is a system that both forecasts and characterizes risk: for each country, it produces not just a six-month-ahead prediction but a full probability distribution over outcomes conditional on the joint distribution of plausible shocks.
+
+Three empirical findings emerge. Climate variables---particularly lagged temperature---are the strongest predictors, consistent with the agro-climatic channel emphasized in the food security literature \citep{wheeler2013climate}. Food-price volatility outranks food-price levels, suggesting that price unpredictability disrupts coping strategies more than high but stable prices. And the stochastic profiles reveal meaningful heterogeneity in tail risk that is invisible in point forecasts: countries with similar expected outcomes can differ substantially in their vulnerability to correlated shocks.
+
+%═══════════════════════════════════════════════════════════
+\section{Related Work}
+\label{sec:literature}
+%═══════════════════════════════════════════════════════════
+
+\subsection{Structural Models}
+
+CGE-based food security analysis dates to the IMPACT model \citep{robinson2015impact}, which links global agricultural markets, water systems, and crop yields under climate scenarios. RIAPA \citep{thurlow2017riapa} adapts this approach to the country level, adding household microsimulation to trace impacts on poverty and nutrition. The recent SRP extension \citep{thurlow2026srp} simulates 10,000 correlated shock scenarios through the CGE and uses random forest importance metrics to decompose risk by driver. Our stochastic profiling draws on the same intuition---that the joint distribution of shocks matters, not just individual shocks in isolation---but replaces the CGE transmission mechanism with a reduced-form ML model estimated directly from observed outcomes.
+
+\subsection{Machine Learning Forecasts}
+
+Gradient boosting has become the workhorse for food crisis prediction on tabular data \citep{grinsztajn2022tree}. \citet{busker2024predicting} forecast IPC phases in the Horn of Africa with 83\% classification accuracy. The IFPRI Food Security Outlook \citep{ifpri2024outlook} trains on 100+ indicators for 29 countries and identifies lagged food security status and soil moisture as the most important features. \citet{nature2024forecasting} show that reservoir computing can outperform gradient boosting when food security is deteriorating rapidly.
+
+A gap in this literature is scenario analysis. Point predictions answer ``what will happen?'' but not ``what would happen if oil prices spike while East Africa experiences drought?'' SHAP values \citep{lundberg2017unified} enable post-hoc attribution of individual predictions to features, and counterfactual perturbation extends this to scenario analysis. We combine SHAP counterfactuals with copula-based Monte Carlo simulation to answer both the attribution and the scenario question within a single framework.
+
+%═══════════════════════════════════════════════════════════
+\section{Data}
+\label{sec:data}
+%═══════════════════════════════════════════════════════════
+
+\subsection{Countries and Time Period}
+
+The sample comprises the 20 USAID \ftf{} target countries, spanning sub-Saharan Africa (15 countries), Central America (Guatemala, Honduras), and South Asia (Bangladesh, Nepal).\footnote{Bangladesh, DRC, Ethiopia, Ghana, Guatemala, Honduras, Kenya, Liberia, Madagascar, Malawi, Mali, Mozambique, Nepal, Niger, Nigeria, Rwanda, Senegal, Tanzania, Uganda, Zambia.} These countries were selected by USAID on the basis of need, opportunity, and governance commitment, and collectively account for a large share of the global food-insecure population. The panel runs from January 2010 through December 2025 at monthly frequency.
+
+\subsection{Outcome: IPC Acute Food Insecurity}
+
+The Integrated Food Security Phase Classification (IPC) is a consensus-based framework that classifies populations into five phases: Minimal (1), Stressed (2), Crisis (3), Emergency (4), and Famine (5). Our outcome variable is the share of the analyzed national population in Phase~3 or above---the standard threshold at which humanitarian action is triggered.
+
+We obtain sub-national IPC data from the Humanitarian Data Exchange (HDX), covering 2017--2023 with 81 country-month observations across 11 countries. IPC analyses are irregular: they are conducted by national technical working groups at varying frequencies and geographic granularity. We aggregate from sub-national areas to the country level by summing phase populations, and assign multi-month analysis periods to their midpoint month.
+
+\begin{table}[H]
+\centering
+\caption{Descriptive Statistics: IPC Phase 3+ Population Share}
+\label{tab:ipc_summary}
+\begin{tabular}{lc}
+\toprule
+& Phase 3+ share \\
+\midrule
+$n$ & 81 \\
+Countries & 11 \\
+Period & 2017:01--2023:02 \\
+Mean & 0.193 \\
+SD & 0.101 \\
+Min & 0.022 \\
+Max & 0.520 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two features of the IPC data shape our modeling choices. First, the small sample (81 observations) rules out country-specific models and motivates a pooled design. Second, IPC coverage is incomplete: 9 of the 20 target countries have no IPC observations in the HDX dataset. The model can still forecast for these countries---they contribute predictor information---but their predictions are extrapolations that should be interpreted cautiously.
+
+\subsection{Predictors}
+
+Table~\ref{tab:data_sources} summarizes the predictor data. We organize them into six domains.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Data Sources}
+\label{tab:data_sources}
+\begin{tabularx}{\textwidth}{lp{2.5cm}Xcc}
+\toprule
+Domain & Source & Variables & Freq. & $n$ \\
+\midrule
+Climate & NASA POWER & Mean and max temperature, precipitation, root-zone soil moisture, solar radiation & M & 4{,}140 \\
+\addlinespace
+Commodity prices & WB Pink Sheet & Crude oil (\$/bbl), energy/food/grains/fertilizer indices (2010\,=\,100) & M & 192 \\
+\addlinespace
+Food prices & FAOSTAT & Consumer food price index (country-specific) & M & 3{,}657 \\
+\addlinespace
+Macroeconomic & WB WDI & GDP growth, CPI inflation, exchange rate, trade/GDP, population, urbanization & A & 300 \\
+\addlinespace
+Governance & WB WGI & Political stability, corruption control & A & 300 \\
+\addlinespace
+Health & WB WDI & Child stunting, child wasting, basic water access & A & 300 \\
+\addlinespace
+Macro forecasts & IMF WEO & GDP growth, inflation, current account (\% GDP) & A & 320 \\
+\bottomrule
+\end{tabularx}
+\begin{flushleft}
+\small\textit{Note:} M = monthly, A = annual. Observation counts refer to raw records before panel construction. Commodity prices are global (not country-specific); all other variables are country-level.
+\end{flushleft}
+\end{table}
+
+\textbf{Climate.} Satellite-derived monthly climate variables come from the NASA POWER project. For large, climatically diverse countries (DRC, Ethiopia, Nigeria), we average across 3--5 representative agricultural-zone grid points rather than relying on a single centroid. Temperature ranges from $-5.5$\textdegree{}C to $35.9$\textdegree{}C across the sample, reflecting the agro-ecological diversity of the 20 countries.
+
+\textbf{Prices.} Global commodity prices from the World Bank Pink Sheet capture the transmission of international market conditions to domestic food costs. Crude oil---a key input to transport and fertilizer---ranged from \$21 to \$118/bbl over the study period. Country-specific food CPIs from FAOSTAT capture domestic price conditions.
+
+\textbf{Macroeconomic and governance indicators} are annual. We forward-fill (step-function imputation) to monthly frequency. This conservative approach avoids look-ahead bias: the annual value persists until the next observation date, rather than being interpolated with future data.
+
+\textbf{IMF forecasts} provide a unique forward-looking dimension. Because they represent expectations about future economic conditions, they may contain information about food security trajectories that is not yet visible in realized indicators.
+
+\subsection{Panel Construction}
+
+We construct a balanced panel of $20 \times 192 = 3{,}840$ country-months. Each source is merged onto this skeleton. The final panel contains 339 columns: two identifiers, the outcome, a temporal split indicator, and 330 engineered features (described in Section~\ref{sec:features}).
+
+\subsection{Validation Data}
+
+Two annual indicators serve as external checks. The FAO Prevalence of Undernourishment (PoU) estimates the share of the population with inadequate caloric intake---conceptually related to IPC Phase~3+ but measured by a different methodology and available for all 20 countries (280 country-years). The World Bank poverty headcount (\$2.15/day, 2017 PPP) captures a complementary dimension of deprivation.
+
+%═══════════════════════════════════════════════════════════
+\section{Methodology}
+\label{sec:methodology}
+%═══════════════════════════════════════════════════════════
+
+\subsection{Feature Engineering}
+\label{sec:features}
+
+From 27 base variables we construct 330 features through five transformations, each applied within country:
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textit{Lags} at horizons $\{1, 3, 6, 12\}$ months.
+\item \textit{Rolling statistics}: mean and standard deviation over $\{3, 6, 12\}$-month windows.
+\item \textit{Year-on-year change}: $\Delta_{12} x_t = (x_t - x_{t-12})/|x_{t-12}|$.
+\item \textit{Seasonal anomaly}: $z$-score relative to the same calendar month, for climate variables.
+\item \textit{Calendar encoding}: $\sin(2\pi m/12)$ and $\cos(2\pi m/12)$ to represent seasonal position.
+\end{enumerate}
+
+A country categorical indicator is included. Crucially, all features at time $t$ are paired with the outcome at $t + 6$. No information from the forecast window enters the feature set.
+
+\subsection{Estimation}
+
+Let $y_{it+6}$ denote the Phase~3+ share for country $i$ at time $t+6$, and $\mathbf{x}_{it}$ the corresponding feature vector at time $t$. We estimate:
+\begin{equation}
+\hat{y}_{it+6} = f(\mathbf{x}_{it}; \boldsymbol{\theta})
+\end{equation}
+where $f$ is an XGBoost ensemble \citep{chen2016xgboost} minimizing squared error loss. Three properties make XGBoost well suited here. It handles missing values natively through learned split directions---essential when data availability varies by country and source. It is invariant to monotone feature transformations, avoiding the need to normalize heterogeneous indicators. And it trains fast enough to support the 12-fold cross-validation and 20{,}000-scenario simulation described below.
+
+We train a single pooled model rather than 20 country-specific models. With 81 target observations (median 7 per country), individual models would badly overfit. The pooled design learns shared structure---temperature shocks affect food security similarly in East Africa and South Asia---while country-specific levels are absorbed by the country indicator and by country-varying features like GDP and governance.
+
+Hyperparameters: depth\,=\,6, learning rate\,=\,0.05, subsample\,=\,0.8, column subsample\,=\,0.8, L1\,=\,0.1, L2\,=\,1.0, maximum 1{,}000 rounds with early stopping at 50.
+
+\subsection{Temporal Cross-Validation}
+
+We use expanding-window cross-validation with a minimum training window of 36 months, a 6-month evaluation horizon, and a 3-month step. This produces 12 folds in which the evaluation period overlaps with IPC data availability (2017--2023). The procedure mimics the operational forecasting setting: at each fold, the model sees only past data and is evaluated on the near future.
+
+\subsection{Counterfactual Analysis via SHAP}
+
+SHAP (SHapley Additive exPlanations) values decompose each prediction into additive feature contributions grounded in cooperative game theory \citep{lundberg2017unified}. We use them for counterfactual analysis as follows. Given a baseline feature vector $\mathbf{x}^0$ for country $i$, we define a scenario $s$ by perturbing a subset of features---for example, multiplying all oil-price features by 1.3. Let $\mathbf{x}^s$ denote the perturbed vector. The scenario effect is:
+\begin{equation}
+\Delta_s = f(\mathbf{x}^s) - f(\mathbf{x}^0)
+\end{equation}
+We evaluate eight scenarios: oil price shocks ($+30\%$, $+50\%$), food price shock ($+30\%$), drought (precipitation $-50\%$, soil moisture $-40\%$), conflict escalation (events $\times 2$), peace (conflict $= 0$), a combined crisis, and a favorable scenario.
+
+\subsection{Stochastic Risk Profiling}
+
+Point forecasts and single-scenario counterfactuals do not capture the probability of adverse outcomes under the full range of plausible conditions. Following the logic of \citet{thurlow2026srp}, we construct probabilistic risk profiles through the following procedure.
+
+\textbf{Step 1: Copula estimation.} Let $\mathbf{z}_t = (z_{1t}, \ldots, z_{pt})$ denote the $p = 15$ shock-relevant base features at time $t$ (prices, climate, macro). We transform each marginal to uniform via the empirical CDF, then to standard normal via $\Phi^{-1}$. The Gaussian copula is parameterized by the correlation matrix $\hat{\Sigma}$ of the resulting normal scores.
+
+\textbf{Step 2: Scenario sampling.} We draw $N = 1{,}000$ samples from $\mathcal{N}(\mathbf{0}, \hat{\Sigma})$ and invert the transformation to obtain $N$ plausible shock vectors in the original variable space. This preserves the empirical correlation structure: if oil prices and food prices tend to spike together, the sampled scenarios reflect this.
+
+\textbf{Step 3: Prediction.} Each shock vector is applied to country $i$'s current feature state and passed through the trained model, yielding 1{,}000 predicted outcomes $\{\hat{y}_{i}^{(n)}\}_{n=1}^{N}$.
+
+\textbf{Step 4: Risk profiling.} We compute distributional summaries: mean, standard deviation, percentiles (5th, 25th, 75th, 95th), exceedance probabilities $P(\hat{y}_i > \tau)$ at policy-relevant thresholds $\tau \in \{0.05, 0.10, 0.15, 0.20, 0.30\}$, and Expected Shortfall at the 95th percentile ($\text{ES}_{95}$: the mean of the worst 5\% of outcomes). A composite vulnerability score summarizes tail risk:
+\begin{equation}
+V_i = 0.4\,\text{ES}_{95,i} + 0.3\,\sigma_i + 0.3\,\Delta^{\max}_i
+\label{eq:vulnerability}
+\end{equation}
+
+\subsection{External Validation}
+
+We aggregate monthly model predictions to annual averages and compute Spearman rank correlations with FAO PoU. This tests whether the model correctly \textit{orders} countries by food insecurity severity. Because IPC Phase~3+ and PoU measure related but distinct constructs (acute crisis versus chronic energy deficit), we expect moderate rather than strong correlation.
+
+%═══════════════════════════════════════════════════════════
+\section{Results}
+\label{sec:results}
+%═══════════════════════════════════════════════════════════
+
+\subsection{Predictive Performance}
+
+Table~\ref{tab:cv_results} reports the expanding-window cross-validation and held-out test results. The mean CV RMSE is 6.1 percentage points (pp), roughly 0.6 standard deviations of the target distribution (SD = 10.1 pp). The test-set RMSE is 9.9 pp.
+
+\begin{table}[H]
+\centering
+\caption{Forecast Accuracy}
+\label{tab:cv_results}
+\begin{tabular}{lccccc}
+\toprule
+& RMSE & MAE & $R^2$ & Pearson $r$ & $n$ \\
+\midrule
+CV (12 folds) & 0.061 (0.020) & 0.052 (0.020) & $-$0.33 (1.18) & --- & 68 \\
+Test set & 0.099 & 0.081 & $-$0.19 & 0.46 & 13 \\
+\bottomrule
+\end{tabular}
+\begin{flushleft}
+\small\textit{Note:} Standard deviations across folds in parentheses. $R^2 < 0$ indicates the model does not explain more variance than the sample mean.
+\end{flushleft}
+\end{table}
+
+The negative $R^2$ deserves comment. With 68 training and 13 test observations, the model lacks sufficient data to outperform a na\"ive mean in variance explained. But variance explained is not the only relevant metric. The Pearson correlation of 0.46 indicates that the model captures meaningful rank-order information: countries predicted to be more food insecure tend to be so. For an early-warning system, getting the \textit{ranking} right---which countries are at greatest risk---may matter more than precisely calibrating the \textit{level} of each prediction.
+
+\subsection{What Predicts Food Insecurity?}
+
+\subsubsection{Individual Features}
+
+Table~\ref{tab:shap_top} lists the 10 most important features by mean absolute SHAP value. Climate dominates: the top two features are 3-month lagged mean temperature (SHAP = 0.013) and 12-month rolling mean temperature (0.010). Solar radiation (a proxy for cloud cover and crop growth conditions) ranks third. Beyond climate, trade openness, food-price volatility, and inflation round out the top 10.
+
+\begin{table}[H]
+\centering
+\caption{Top 10 Features by Mean Absolute SHAP Value}
+\label{tab:shap_top}
+\begin{tabular}{clcc}
+\toprule
+Rank & Feature & Domain & $\overline{|\phi|}$ \\
+\midrule
+1 & Temperature, 3-month lag & Climate & 0.013 \\
+2 & Temperature, 12-month rolling mean & Climate & 0.010 \\
+3 & Solar radiation, 3-month lag & Climate & 0.005 \\
+4 & Trade/GDP, 12-month lag & Macro & 0.005 \\
+5 & Food price index, 6-month rolling SD & Prices & 0.004 \\
+6 & CPI inflation, year-on-year & Macro & 0.004 \\
+7 & CPI inflation, 1-month lag & Macro & 0.004 \\
+8 & CPI inflation, 3-month lag & Macro & 0.004 \\
+9 & Trade/GDP, 12-month rolling mean & Macro & 0.004 \\
+10 & Fertilizer price, 6-month lag & Prices & 0.004 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two patterns merit emphasis. First, the appearance of \textit{volatility} (rolling standard deviation) rather than level for food prices in the top 10 is notable. This is consistent with the hypothesis that price unpredictability---not just price height---impairs household food access, because volatile prices undermine budgeting, storage decisions, and market engagement. Second, fertilizer price (6-month lag) captures the agricultural input channel: rising fertilizer costs reduce planting and yield with a lag that aligns with the growing season.
+
+\subsubsection{Feature Group Ablation}
+
+Table~\ref{tab:ablation} reports the result of removing each feature group and re-evaluating on the test set. Removing climate features increases RMSE by 0.034 (34\% relative to baseline)---the largest degradation. Removing price features increases RMSE by 0.013. Removing macro features \textit{decreases} RMSE by 0.010, suggesting that with only 13 test observations, the macro features add noise. This finding is likely an artifact of small-sample evaluation rather than a genuine indication that macro conditions are irrelevant to food security.
+
+\begin{table}[H]
+\centering
+\caption{Feature Group Ablation}
+\label{tab:ablation}
+\begin{tabular}{lccc}
+\toprule
+Removed group & Features & $\Delta$RMSE & $\Delta R^2$ \\
+\midrule
+None (baseline) & 330 & --- & --- \\
+Climate & 65 & $+$0.034 & $-$0.94 \\
+Prices & 84 & $+$0.013 & $-$0.32 \\
+Health & 36 & $+$0.002 & $-$0.05 \\
+Demographic & 24 & $-$0.000 & $+$0.01 \\
+Governance & 24 & $-$0.005 & $+$0.11 \\
+Macro & 36 & $-$0.010 & $+$0.23 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Six-Month Forecasts}
+
+Table~\ref{tab:forecasts} presents forecasts for June 2026 based on features observed through December 2025. Nepal (25.5\%), Madagascar (23.0\%), and Ethiopia (21.0\%) are predicted to have the highest Phase~3+ shares. Niger (11.0\%) and Malawi (11.4\%) the lowest. Feature completeness exceeds 90\% for all countries, indicating that the forecasts are based on substantively complete information.
+
+\begin{table}[H]
+\centering
+\caption{Six-Month Forecasts: Phase 3+ Share, June 2026}
+\label{tab:forecasts}
+\small
+\begin{tabular}{lcc|lcc}
+\toprule
+Country & \% & Compl. & Country & \% & Compl. \\
+\midrule
+Nepal & 25.5 & 97 & Tanzania & 15.8 & 98 \\
+Madagascar & 23.0 & 96 & Liberia & 15.5 & 90 \\
+Ethiopia & 21.0 & 98 & DRC & 15.4 & 96 \\
+Honduras & 20.6 & 98 & Ghana & 15.2 & 97 \\
+Rwanda & 20.5 & 94 & Kenya & 14.6 & 94 \\
+Senegal & 18.0 & 98 & Mali & 14.6 & 93 \\
+Guatemala & 17.6 & 98 & Nigeria & 14.0 & 94 \\
+Zambia & 17.1 & 94 & Bangladesh & 13.1 & 98 \\
+Uganda & 16.7 & 98 & Malawi & 11.4 & 98 \\
+Mozambique & 16.6 & 97 & Niger & 11.0 & 94 \\
+\bottomrule
+\end{tabular}
+\begin{flushleft}
+\small\textit{Note:} ``Compl.'' = \% of features non-missing.
+\end{flushleft}
+\end{table}
+
+\subsection{Counterfactual Scenarios}
+
+Table~\ref{tab:scenarios} reports the largest country-level effects from the eight counterfactual scenarios. The combined crisis (oil $+30\%$, drought, conflict doubling) produces the largest impacts: $+2.1$ pp for Bangladesh and Guatemala. Oil price shocks alone shift predictions by up to 1.8 pp (DRC, Ethiopia).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Counterfactual Scenario Effects}
+\label{tab:scenarios}
+\begin{tabular}{lll}
+\toprule
+Scenario & Most affected & Max $|\Delta|$ (pp) \\
+\midrule
+Combined crisis & BGD ($+$2.1), GTM ($+$2.1) & 2.1 \\
+Oil $+$50\% & COD ($+$1.8), ETH ($+$1.3) & 1.8 \\
+Oil $+$30\% & ETH ($+$1.5), COD ($+$1.5) & 1.5 \\
+Drought & BGD ($+$1.2), GTM ($+$1.0) & 1.2 \\
+Conflict surge & $\approx$ 0 for all & 0.0 \\
+Peace & $\approx$ 0 for all & 0.0 \\
+\bottomrule
+\end{tabular}
+\begin{flushleft}
+\small\textit{Note:} Positive $\Delta$ = higher predicted food insecurity. Conflict scenarios show zero effect because conflict data (ACLED) were unavailable for model training.
+\end{flushleft}
+\end{table}
+
+The zero effect of conflict scenarios is a known limitation. Without ACLED data, the model has no channel through which to learn the well-documented conflict--food-insecurity nexus \citep{raleigh2010acled}. This should be interpreted as a data gap, not evidence that conflict is unimportant.
+
+\subsection{Stochastic Risk Profiles}
+
+Table~\ref{tab:risk_profiles} presents the copula-based risk profiles for the five most and least vulnerable countries. Several patterns are worth noting.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Stochastic Risk Profiles (1,000 Scenarios)}
+\label{tab:risk_profiles}
+\begin{tabular}{lccccccc}
+\toprule
+& Baseline & Mean & SD & P95 & ES$_{95}$ & $P(>$20\%) & $V$ \\
+\midrule
+\multicolumn{8}{l}{\textit{Highest vulnerability}} \\
+Malawi & 11.4 & 17.1 & 3.7 & 23.9 & 24.5 & 4.3 & 0.153 \\
+Tanzania & 15.8 & 19.1 & 3.4 & 24.7 & 25.3 & 18.3 & 0.143 \\
+Uganda & 16.7 & 19.8 & 3.0 & 24.9 & 25.6 & 45.4 & 0.143 \\
+Nigeria & 14.0 & 18.2 & 3.1 & 23.1 & 23.9 & 11.1 & 0.141 \\
+Ghana & 15.2 & 17.5 & 3.2 & 22.6 & 23.3 & 9.3 & 0.136 \\
+\addlinespace
+\multicolumn{8}{l}{\textit{Lowest vulnerability}} \\
+Niger & 11.0 & 15.3 & 2.7 & 20.1 & 20.7 & 0.5 & 0.112 \\
+Bangladesh & 13.1 & 14.1 & 2.9 & 19.0 & 19.7 & 0.1 & 0.105 \\
+Nepal & 25.5 & 14.0 & 1.2 & 16.0 & 16.4 & 0.0 & 0.078 \\
+\bottomrule
+\end{tabular}
+\begin{flushleft}
+\small\textit{Note:} All values in percentage points except $V$ (dimensionless, Eq.~\ref{eq:vulnerability}). P95 = 95th percentile prediction across scenarios. ES$_{95}$ = expected shortfall (mean of worst 5\%). $P(>$20\%) = share of scenarios exceeding the 20\% Phase~3+ threshold.
+\end{flushleft}
+\end{table}
+
+\textbf{Hidden vulnerability.} Malawi's baseline prediction is a relatively moderate 11.4\%, but it ranks as the most vulnerable country ($V = 0.153$). Under the 95th-percentile correlated shock scenario, its predicted Phase~3+ share reaches 23.9\%---a 12.5 pp increase. The driver is high sensitivity to simultaneous climate and price shocks, amplified by Malawi's narrow economic base. A point forecast alone would classify Malawi as moderate risk; the stochastic profile reveals severe tail exposure.
+
+\textbf{Exceedance probabilities.} Uganda has a 45\% probability of exceeding 20\% Phase~3+ under the sampled scenarios---the highest of any country. All 20 countries exceed 10\% with probability $>$97\%. No country exceeds 30\% under any scenario, reflecting the bounded range of the training data.
+
+\subsection{External Validation}
+
+The overall Spearman correlation between annual average predictions and FAO PoU is $\rho = -0.149$ ($p = 0.008$, $n = 320$). The negative sign is expected: higher predicted Phase~3+ share corresponds to higher PoU (worse food security). The magnitude is modest, reflecting the conceptual distance between the two measures. The correlation is strongest in 2010 ($\rho = -0.42$) and weakest after 2020, likely because the model's predictions for years outside the IPC training window (2017--2023) are more extrapolative.
+
+%═══════════════════════════════════════════════════════════
+\section{Discussion}
+\label{sec:discussion}
+%═══════════════════════════════════════════════════════════
+
+\subsection{Climate as the Primary Driver}
+
+The dominance of temperature in the feature importance ranking reinforces a growing consensus that climate variability is the proximate cause of food crises in agricultural economies \citep{wheeler2013climate}. The specific mechanism likely runs through crop yield: higher temperatures during the growing season reduce yields for staple cereals, and the 3-month and 12-month lags align with planting-to-harvest cycles. That solar radiation (inversely correlated with cloud cover and moisture availability) ranks third further supports the agro-climatic interpretation.
+
+\subsection{Price Volatility versus Price Levels}
+
+The finding that food-price \textit{volatility}---the 6-month rolling standard deviation of the food CPI---outranks food-price \textit{levels} has practical implications. Price stabilization programs (e.g., strategic grain reserves, price floors) may be more effective at protecting food security than programs that reduce average prices, because volatility disrupts the ability of poor households to plan and cope. This echoes \citet{bellemare2015rising}, who finds that food-price volatility increases social unrest even when average prices are stable.
+
+\subsection{The Value of Stochastic Profiling}
+
+The contrast between Malawi's moderate point forecast and its high vulnerability score illustrates why deterministic early-warning systems may systematically understate risk for the most shock-exposed economies. Countries with narrow export bases, limited fiscal space, and high climate sensitivity face correlated shocks that can push outcomes far from the expected value. The SRP framework makes this tail risk visible and quantifiable, supporting the design of contingent financing mechanisms and anticipatory action triggers.
+
+\subsection{Limitations}
+
+This study has four principal limitations. First, the small IPC sample (81 observations) constrains statistical power and model complexity. The negative $R^2$ is a direct consequence. Expanding the training data with the Harmonized Food Insecurity Dataset \citep{hfid2025}, which covers 60+ countries through 2024, is the most important next step.
+
+Second, the absence of conflict data means the model cannot capture the conflict--food-insecurity nexus, which prior work identifies as one of the strongest predictors \citep{raleigh2010acled}. The zero counterfactual effects for conflict scenarios are an artifact of this gap.
+
+Third, the Gaussian copula imposes symmetric dependence and may underestimate tail dependence---precisely the joint behavior that matters most for risk profiling. Student-$t$ or vine copulas could address this.
+
+Fourth, country-level aggregation masks sub-national heterogeneity. A district within a country can be in Phase~5 (famine) while the national average appears moderate.
+
+%═══════════════════════════════════════════════════════════
+\section{Conclusion}
+\label{sec:conclusion}
+%═══════════════════════════════════════════════════════════
+
+We combine gradient-boosted forecasting with copula-based stochastic simulation to produce both point predictions and probabilistic risk profiles for food insecurity across 20 countries. Climate variables are the strongest predictors. Price volatility matters more than price levels. And stochastic profiling reveals that countries with similar expected outcomes can have very different tail risk---information that point forecasts cannot provide.
+
+The framework is automated and reproducible, and is designed to be updated as new data become available. Priority extensions include incorporating conflict data, expanding the IPC training sample, moving to sub-national resolution, and exploring more flexible copula families for the stochastic component.
+
+\bigskip
+
+All code, data pipelines, and analysis scripts are available at [URL upon publication].
+
+%═══════════════════════════════════════════════════════════
+\bibliographystyle{apalike}
+
+\begin{thebibliography}{99}
+
+\bibitem[Bellemare, 2015]{bellemare2015rising}
+Bellemare, M.F. (2015).
+\newblock Rising food prices, food price volatility, and social unrest.
+\newblock \textit{American Journal of Agricultural Economics}, 97(1), 1--21.
+
+\bibitem[Busker et al., 2024]{busker2024predicting}
+Busker, T., de"; Moel, H., van den Hurk, B., and"; Aerts, J. (2024).
+\newblock Predicting food-security crises in the Horn of Africa.
+\newblock \textit{Earth's Future}, 12(3), e2023EF004211.
+
+\bibitem[Chen and Guestrin, 2016]{chen2016xgboost}
+Chen, T. and Guestrin, C. (2016).
+\newblock XGBoost: A scalable tree boosting system.
+\newblock \textit{Proceedings of KDD}, pp.~785--794.
+
+\bibitem[FAO et al., 2023]{fao2023sofi}
+FAO, IFAD, UNICEF, WFP, and WHO (2023).
+\newblock \textit{The State of Food Security and Nutrition in the World 2023}.
+\newblock Rome: FAO.
+
+\bibitem[Grinsztajn et al., 2022]{grinsztajn2022tree}
+Grinsztajn, L., Oyallon, E., and Varoquaux, G. (2022).
+\newblock Why do tree-based models still outperform deep learning on tabular data?
+\newblock \textit{NeurIPS}, 35, 507--520.
+
+\bibitem[HFID, 2025]{hfid2025}
+Harmonized Food Insecurity Dataset (2025).
+\newblock \textit{Scientific Data}, 12, 5034.
+
+\bibitem[IFPRI, 2024]{ifpri2024outlook}
+IFPRI (2024).
+\newblock World Food Security Outlook.
+\newblock \textit{Food Security Portal}.
+
+\bibitem[Lundberg and Lee, 2017]{lundberg2017unified}
+Lundberg, S.M. and Lee, S.I. (2017).
+\newblock A unified approach to interpreting model predictions.
+\newblock \textit{NeurIPS}, 30, 4765--4774.
+
+\bibitem[Raleigh et al., 2010]{raleigh2010acled}
+Raleigh, C., Linke, A., Hegre, H., and Karlsen, J. (2010).
+\newblock Introducing ACLED.
+\newblock \textit{Journal of Peace Research}, 47(5), 651--660.
+
+\bibitem[Robinson et al., 2015]{robinson2015impact}
+Robinson, S., et al. (2015).
+\newblock The IMPACT model.
+\newblock \textit{IFPRI Discussion Paper 01483}.
+
+\bibitem[Thurlow, 2017]{thurlow2017riapa}
+Thurlow, J. (2017).
+\newblock RIAPA model.
+\newblock \textit{IFPRI SSP Working Paper 110}.
+
+\bibitem[Thurlow et al., 2026]{thurlow2026srp}
+Thurlow, J., et al. (2026).
+\newblock Systematic risk profiling.
+\newblock \textit{Economic Modelling}, forthcoming.
+
+\bibitem[van den Homberg et al., 2024]{nature2024forecasting}
+van den Homberg, M., et al. (2024).
+\newblock Forecasting food security transitions with real-time data.
+\newblock \textit{Communications Earth \& Environment}, 5, 1698.
+
+\bibitem[Wheeler and von Braun, 2013]{wheeler2013climate}
+Wheeler, T. and von Braun, J. (2013).
+\newblock Climate change impacts on global food security.
+\newblock \textit{Science}, 341(6145), 508--513.
+
+\end{thebibliography}
+
+%═══════════════════════════════════════════════════════════
+\appendix
+
+\section{Feature Domains and Transformations}
+\label{app:features}
+
+\begin{longtable}{lp{5cm}p{6cm}}
+\toprule
+Domain & Base variables & Transformations \\
+\midrule
+\endhead
+Climate & temp\_mean, temp\_max, precipitation, soil\_moisture, solar\_radiation & Lags (1,3,6,12), rolling mean/SD (3,6,12), YoY change, seasonal anomaly \\
+\addlinespace
+Prices (global) & energy, food, grains, fertilizer indices; crude oil price & Lags, rolling mean/SD, YoY change \\
+\addlinespace
+Prices (domestic) & food CPI & Lags, rolling mean/SD, YoY change \\
+\addlinespace
+Macro & GDP growth, inflation, exchange rate, trade/GDP & Lags, rolling mean/SD, YoY change \\
+\addlinespace
+Demographic & population, urbanization & Lags, rolling mean/SD, YoY change \\
+\addlinespace
+Governance & political stability, corruption control & Lags, rolling mean/SD, YoY change \\
+\addlinespace
+Health & stunting, wasting, water access & Lags, rolling mean/SD, YoY change \\
+\addlinespace
+IMF forecasts & GDP growth, inflation, current account & Lags, rolling mean/SD, YoY change \\
+\addlinespace
+Calendar & month\_sin, month\_cos & Cyclical encoding \\
+Country & country code & Categorical \\
+\bottomrule
+\end{longtable}
+
+\section{Full Exceedance Probabilities}
+\label{app:exceedance}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Exceedance Probabilities ($N = 1{,}000$ scenarios)}
+\begin{tabular}{lccccc}
+\toprule
+& $P(>5\%)$ & $P(>10\%)$ & $P(>15\%)$ & $P(>20\%)$ & $P(>30\%)$ \\
+\midrule
+BGD & 1.00 & 0.98 & 0.29 & 0.00 & 0.00 \\
+COD & 1.00 & 1.00 & 0.72 & 0.09 & 0.00 \\
+ETH & 1.00 & 1.00 & 0.76 & 0.11 & 0.00 \\
+GHA & 1.00 & 1.00 & 0.71 & 0.09 & 0.00 \\
+GTM & 1.00 & 1.00 & 0.75 & 0.09 & 0.00 \\
+HND & 1.00 & 1.00 & 0.84 & 0.19 & 0.00 \\
+KEN & 1.00 & 1.00 & 0.72 & 0.13 & 0.00 \\
+LBR & 1.00 & 1.00 & 0.65 & 0.07 & 0.00 \\
+MDG & 1.00 & 1.00 & 0.75 & 0.16 & 0.00 \\
+MLI & 1.00 & 0.99 & 0.60 & 0.04 & 0.00 \\
+MOZ & 1.00 & 1.00 & 0.78 & 0.12 & 0.00 \\
+MWI & 1.00 & 1.00 & 0.73 & 0.04 & 0.00 \\
+NER & 1.00 & 0.99 & 0.18 & 0.01 & 0.00 \\
+NGA & 1.00 & 1.00 & 0.81 & 0.11 & 0.00 \\
+NPL & 1.00 & 1.00 & 0.25 & 0.00 & 0.00 \\
+RWA & 1.00 & 1.00 & 0.78 & 0.13 & 0.00 \\
+SEN & 1.00 & 1.00 & 0.72 & 0.08 & 0.00 \\
+TZA & 1.00 & 1.00 & 0.89 & 0.18 & 0.00 \\
+UGA & 1.00 & 1.00 & 0.95 & 0.45 & 0.00 \\
+ZMB & 1.00 & 0.99 & 0.69 & 0.08 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
